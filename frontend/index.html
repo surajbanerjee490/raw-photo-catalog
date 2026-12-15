@@ -1,0 +1,106 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>RAW Photo Catalog & EXIF Organizer</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #121212; color: #eee; margin: 0; padding: 20px; }
+    h1 { margin-top: 0; font-size: 1.5rem; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; background: #1e1e1e; padding: 15px; border-radius: 8px; margin-bottom: 20px; }
+    input, button { padding: 8px 12px; border-radius: 5px; border: 1px solid #333; background: #2a2a2a; color: #fff; }
+    button { background: #2563eb; border: none; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1d4ed8; }
+    button.org { background: #059669; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+    .card { background: #1e1e1e; border-radius: 8px; overflow: hidden; border: 1px solid #2e2e2e; }
+    .card img { width: 100%; height: 180px; object-fit: cover; background: #000; }
+    .meta { padding: 12px; font-size: 0.85rem; line-height: 1.5; }
+    .badge { display: inline-block; background: #333; padding: 2px 6px; border-radius: 4px; margin-right: 4px; font-size: 0.75rem; }
+    .sharp { color: #34d399; font-weight: bold; }
+    .blur { color: #f87171; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <h1>RAW Photo Catalog & EXIF Organizer</h1>
+
+  <div class="toolbar">
+    <input id="scanPath" type="text" placeholder="RAW folder path (e.g. E:\DCIM\100CANON)" size="35" />
+    <button onclick="scanFolder()">Scan RAW Folder</button>
+    <input id="orgPath" type="text" placeholder="Organize output (e.g. E:\Organized_RAW)" size="32" />
+    <button class="org" onclick="organizeFiles()">Auto-Organize by Date/Camera</button>
+  </div>
+
+  <div class="toolbar">
+    <input id="fCam" type="text" placeholder="Filter Camera (e.g. R100)" oninput="loadPhotos()" />
+    <input id="fLens" type="text" placeholder="Filter Lens (e.g. 50mm)" oninput="loadPhotos()" />
+    <input id="fIso" type="number" placeholder="Max ISO (e.g. 1600)" oninput="loadPhotos()" />
+    <input id="fSharp" type="number" placeholder="Min Sharpness (e.g. 80)" oninput="loadPhotos()" />
+  </div>
+
+  <div id="status" style="margin-bottom: 12px; color: #aaa;"></div>
+  <div class="grid" id="gallery"></div>
+
+  <script>
+    async function scanFolder() {
+      const folder_path = document.getElementById('scanPath').value;
+      document.getElementById('status').innerText = 'Scanning RAW files & extracting EXIF...';
+      const res = await fetch('/api/scan', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ folder_path })
+      });
+      const data = await res.json();
+      document.getElementById('status').innerText = res.ok
+        ? `Scanned ${data.scanned} files, added ${data.newly_added} new RAW photos.`
+        : `Error: ${data.detail}`;
+      loadPhotos();
+    }
+
+    async function organizeFiles() {
+      const destination_root = document.getElementById('orgPath').value;
+      document.getElementById('status').innerText = 'Copying RAW files into YYYY/MM/Camera folders...';
+      const res = await fetch('/api/organize', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ destination_root })
+      });
+      const data = await res.json();
+      document.getElementById('status').innerText = `Copied ${data.organized_copies} files to ${data.destination}`;
+    }
+
+    async function loadPhotos() {
+      const params = new URLSearchParams();
+      const cam = document.getElementById('fCam').value;
+      const lens = document.getElementById('fLens').value;
+      const iso = document.getElementById('fIso').value;
+      const sharp = document.getElementById('fSharp').value;
+      if (cam) params.append('camera', cam);
+      if (lens) params.append('lens', lens);
+      if (iso) params.append('max_iso', iso);
+      if (sharp) params.append('min_sharpness', sharp);
+
+      const res = await fetch('/api/photos?' + params.toString());
+      const photos = await res.json();
+      const gallery = document.getElementById('gallery');
+      gallery.innerHTML = photos.map(p => `
+        <div class="card">
+          <img src="${p.thumb_path || ''}" alt="${p.file_name}" />
+          <div class="meta">
+            <strong>${p.file_name}</strong><br/>
+            ${p.camera_model || 'Unknown Camera'} • ${p.lens_model || 'Unknown Lens'}<br/>
+            <span class="badge">ISO ${p.iso ?? '-'}</span>
+            <span class="badge">f/${p.aperture ?? '-'}</span>
+            <span class="badge">${p.shutter_speed ?? '-'}s</span>
+            <span class="badge">${p.focal_length ?? '-'}mm</span><br/>
+            <small>${p.date_taken || ''}</small> •
+            <span class="${p.sharpness_score >= 80 ? 'sharp' : 'blur'}">
+              Sharpness: ${p.sharpness_score}
+            </span>
+          </div>
+        </div>
+      `).join('');
+    }
+    loadPhotos();
+  </script>
+</body>
+</html>

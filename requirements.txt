@@ -1,0 +1,5 @@
+﻿fastapi
+uvicorn
+rawpy
+opencv-python-headless
+pillow
